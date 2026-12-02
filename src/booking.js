@@ -1,6 +1,7 @@
 // The booking logic. Claude publishes busy times (and optionally open windows) through the agent API,
 // peers request slots, and Claude confirms or declines each request after sending the invite.
-import { computeSlots, normalizeBusy, slotIsOpen } from './slots.js';
+import { computeSlots, normalizeBusy, slotIsOpen, parseHours } from './slots.js';
+import { isValidTimeZone } from './tz.js';
 
 export const STATUS_TEXT = {
   pending: 'waiting for confirmation',
@@ -52,8 +53,15 @@ export class Booking {
     return run;
   }
 
+  /** Weekly hours in force: the agent's override if it set one, otherwise the config. */
+  hoursInForce() {
+    const o = this.store.availability?.hours;
+    return o ? { timezone: o.timezone, hours: o.hours, week: parseHours(o.hours), source: 'agent' } : { timezone: this.c.timezone, hours: this.c.hours, week: this.c.week, source: 'config' };
+  }
+
   rules() {
-    return { timezone: this.c.timezone, week: this.c.week, stepMin: this.c.stepMin, bufferMin: this.c.bufferMin, minNoticeMin: this.c.minNoticeHours * 60, daysAhead: this.c.daysAhead };
+    const h = this.hoursInForce();
+    return { timezone: h.timezone, week: h.week, stepMin: this.c.stepMin, bufferMin: this.c.bufferMin, minNoticeMin: this.c.minNoticeHours * 60, daysAhead: this.c.daysAhead };
   }
 
   /** Availability is stale when Claude hasn't published for staleMinutes: then nothing is offered. */
@@ -131,22 +139,43 @@ export class Booking {
 
   // ----- agent API -----
 
-  /** Replace the published availability. busy: [{start, end}] (required); open: optional windows replacing the weekly hours. */
+  /**
+   * Publish availability. busy: [{start, end}] (required, replaces the last list).
+   * open: windows that replace the weekly hours. Leave it out to keep the last ones (past ones drop off), null clears them.
+   * hours + timezone: change the weekly hours, e.g. "mon-fri 10:00-13:00,15:00-18:00" in "America/New_York". Kept until changed; hours null goes back to the config.
+   */
   publish(body) {
     return this.locked(() => {
       const busy = parseIntervals(body?.busy, 'busy');
       if (!busy) throw new BookingError('busy is required (an empty list is fine)');
-      const open = parseIntervals(body?.open, 'open');
       const prev = this.store.availability;
+      const nowMs = this.now().getTime();
+      const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
+      let open = has('open') ? parseIntervals(body.open, 'open') : (prev?.open || null);
+      if (open) { open = open.filter(([, e]) => e > nowMs); if (!open.length && !has('open')) open = null; }
+      let hours = prev?.hours || null;
+      if (has('hours')) {
+        if (body.hours === null) hours = null;
+        else {
+          const tz = has('timezone') ? String(body.timezone) : (hours?.timezone || this.c.timezone);
+          if (!isValidTimeZone(tz)) throw new BookingError(`timezone "${tz}" is not a time zone`);
+          try { parseHours(String(body.hours)); } catch (e) { throw new BookingError(`hours: ${e.message}`); }
+          hours = { hours: String(body.hours), timezone: tz };
+        }
+      } else if (has('timezone') && body.timezone !== null) {
+        if (!isValidTimeZone(String(body.timezone))) throw new BookingError(`timezone "${body.timezone}" is not a time zone`);
+        hours = { hours: hours?.hours || this.c.hours, timezone: String(body.timezone) };
+      }
       const updatedAt = this.now().toISOString();
-      this.store.setAvailability({ busy, open, updatedAt, version: (prev?.version || 0) + 1, source: clean(body?.source, 80) || null });
+      this.store.setAvailability({ busy, open, hours, updatedAt, version: (prev?.version || 0) + 1, source: clean(body?.source, 80) || null });
       // Requests that now clash with a busy time, so the agent can deal with them.
       const nb = normalizeBusy(busy.map(([s, e]) => ({ start: s, end: e })));
       const clashes = this.store.list((r) => r.status === 'pending').filter((r) => {
         const s = new Date(r.start).getTime(), e = new Date(r.end).getTime();
         return nb.some(([bs, be]) => s < be && e > bs);
       }).map((r) => r.id);
-      return { updatedAt, version: this.store.availability.version, busyCount: busy.length, openWindows: open ? open.length : null, pendingClashes: clashes };
+      const h = this.hoursInForce();
+      return { updatedAt, version: this.store.availability.version, busyCount: busy.length, openWindows: open ? open.length : null, hours: h.hours, timezone: h.timezone, hoursFrom: h.source, pendingClashes: clashes };
     });
   }
 
@@ -156,6 +185,7 @@ export class Booking {
     return {
       now: this.now().toISOString(),
       availability: a ? { updatedAt: a.updatedAt, version: a.version, fresh: this.fresh(), busy: a.busy.length, open: a.open ? a.open.length : null } : null,
+      hours: (({ hours, timezone, source }) => ({ hours, timezone, from: source }))(this.hoursInForce()),
       staleMinutes: this.c.staleMinutes,
       requests: { pending: count('pending'), confirmed: count('confirmed') },
     };
@@ -163,7 +193,7 @@ export class Booking {
 
   availabilityView() {
     const a = this.store.availability;
-    return a ? { updatedAt: a.updatedAt, version: a.version, busy: a.busy.map(iso), open: a.open ? a.open.map(iso) : null } : null;
+    return a ? { updatedAt: a.updatedAt, version: a.version, busy: a.busy.map(iso), open: a.open ? a.open.map(iso) : null, hours: this.hoursInForce().hours, timezone: this.hoursInForce().timezone } : null;
   }
 
   agentView(r) {

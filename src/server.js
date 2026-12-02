@@ -83,14 +83,14 @@ export function createApp({ config, booking, log = console }) {
       }
 
       if (req.method === 'GET' && p === '/api/config') {
-        return send(res, 200, { title: config.title, hostName: config.hostName, timezone: config.timezone, durations: config.durations, daysAhead: config.daysAhead, codeRequired: Boolean(config.accessCode), invitesFrom: config.invitesFrom || null });
+        return send(res, 200, { title: config.title, hostName: config.hostName, timezone: booking.hoursInForce().timezone, durations: config.durations, daysAhead: config.daysAhead, codeRequired: Boolean(config.accessCode), invitesFrom: config.invitesFrom || null });
       }
 
       if (req.method === 'GET' && p === '/api/slots') {
         if (!slotLimit.take(clientIp(req))) return send(res, 429, { error: 'Too many requests. Try again in a few minutes.' });
         if (!codeOk(url.searchParams.get('code'))) return send(res, 403, { error: 'This booking link needs its access code.' });
         const slots = booking.slots(url.searchParams.get('duration'));
-        return send(res, 200, { timezone: config.timezone, paused: !booking.fresh(), slots });
+        return send(res, 200, { timezone: booking.hoursInForce().timezone, paused: !booking.fresh(), slots });
       }
 
       if (req.method === 'POST' && p === '/api/book') {
