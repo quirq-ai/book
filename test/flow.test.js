@@ -19,7 +19,7 @@ async function start(extra = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'booking-'));
   const cfgFile = path.join(tmp, 'booking.json');
   const example = JSON.parse(fs.readFileSync(new URL('../config/booking.example.json', import.meta.url)));
-  fs.writeFileSync(cfgFile, JSON.stringify({ ...example, agentTokenFile: '', agentToken: TOKEN, ...extra }));
+  fs.writeFileSync(cfgFile, JSON.stringify({ ...example, timezone: 'Asia/Kolkata', hours: 'mon-fri 10:00-13:00,15:00-19:00', staleMinutes: 45, agentTokenFile: '', agentToken: TOKEN, ...extra }));
   const config = loadConfig({ CONFIG_FILE: cfgFile, DATA_DIR: path.join(tmp, 'data') });
   const ctx = { clock: new Date('2026-12-02T18:45:00Z') }; // Thu 3 Dec 00:15 IST
   ctx.booking = new Booking({ config, store: new Store(config.dataDir), log: quiet, now: () => ctx.clock });
@@ -124,7 +124,7 @@ test('agent publishes, peers book, agent confirms; no double booking', async (t)
   assert.equal(st.body.requests.confirmed, 1);
 
   // Unanswered requests expire after their time
-  await c.send('PUT', '/api/agent/availability', { busy: [] }, { agent: true });
+  await c.send('PUT', '/api/agent/availability', { busy: [], open: null }, { agent: true });
   const r4 = await c.send('POST', '/api/book', peer('2026-12-09T05:00:00.000Z', { email: 'eve@example.com' }));
   const [id4] = idOf(r4.body);
   c.clock = new Date('2026-12-10T00:00:00Z');
@@ -194,4 +194,45 @@ test('deployment authenticates agents using only a token hash', async (t) => {
   assert.equal((await c.get('/api/agent/state', { headers: { authorization: 'Bearer wrong' } })).status, 404);
   assert.equal((await c.send('PUT', '/api/agent/availability', { busy: [], open: [] }, { agent: true })).status, 200);
   assert.ok(!JSON.stringify((await c.get('/api/config')).body).includes(hash));
+});
+
+test('agent can change the weekly hours and keep open windows across publishes', async () => {
+  const c = await start();
+  try {
+    // Switch to New York hours through the API, no redeploy needed
+    let r = await c.send('PUT', '/api/agent/availability', { busy: [], hours: 'mon-fri 10:00-13:00,15:00-18:00', timezone: 'America/New_York' }, { agent: true });
+    assert.equal(r.status, 200); assert.equal(r.body.hoursFrom, 'agent'); assert.equal(r.body.timezone, 'America/New_York');
+    let s = await c.get('/api/slots?duration=30');
+    assert.equal(s.body.timezone, 'America/New_York');
+    // Fri 4 Dec in New York: first slot 10:00 EST = 15:00Z, last before the lunch gap ends 13:00 EST
+    const fri = s.body.slots.filter((x) => x.start.startsWith('2026-12-04'));
+    assert.equal(fri[0].start, '2026-12-04T15:00:00.000Z');
+    assert.ok(fri.every((x) => { const h = new Date(x.start).getUTCHours(); return (h >= 15 && h < 18) || (h >= 20 && h < 23); }));
+    // A later publish without hours keeps them
+    r = await c.send('PUT', '/api/agent/availability', { busy: [] }, { agent: true });
+    assert.equal(r.body.hoursFrom, 'agent');
+    // Travel: one-off open windows in his local time, kept by a publish that leaves "open" out
+    r = await c.send('PUT', '/api/agent/availability', { busy: [], open: [{ start: '2026-12-05T09:00:00+05:30', end: '2026-12-05T11:00:00+05:30' }] }, { agent: true });
+    assert.equal(r.body.openWindows, 1);
+    r = await c.send('PUT', '/api/agent/availability', { busy: [{ start: '2026-12-05T03:30:00Z', end: '2026-12-05T04:00:00Z' }] }, { agent: true });
+    assert.equal(r.body.openWindows, 1);
+    s = await c.get('/api/slots?duration=30');
+    assert.ok(s.body.slots.length > 0 && s.body.slots.every((x) => x.start >= '2026-12-05T03:30:00.000Z' && x.end <= '2026-12-05T05:30:00.000Z'));
+    assert.ok(!s.body.slots.some((x) => x.start < '2026-12-05T04:15:00.000Z')); // busy 03:30-04:00 plus 15 min buffer
+    // Windows that have passed drop off on their own
+    c.clock = new Date('2026-12-05T06:00:00Z');
+    r = await c.send('PUT', '/api/agent/availability', { busy: [] }, { agent: true });
+    assert.equal(r.body.openWindows, null);
+    // open: null and hours: null go back to the defaults
+    await c.send('PUT', '/api/agent/availability', { busy: [], open: [{ start: '2026-12-08T10:00:00Z', end: '2026-12-08T11:00:00Z' }] }, { agent: true });
+    r = await c.send('PUT', '/api/agent/availability', { busy: [], open: null, hours: null }, { agent: true });
+    assert.equal(r.body.openWindows, null); assert.equal(r.body.hoursFrom, 'config'); assert.equal(r.body.timezone, 'Asia/Kolkata');
+    // Bad input is refused
+    r = await c.send('PUT', '/api/agent/availability', { busy: [], hours: 'someday', timezone: 'America/New_York' }, { agent: true });
+    assert.equal(r.status, 400);
+    r = await c.send('PUT', '/api/agent/availability', { busy: [], hours: 'mon 09:00-10:00', timezone: 'Mars/Base' }, { agent: true });
+    assert.equal(r.status, 400);
+    const st = await c.get('/api/agent/state', { agent: true });
+    assert.equal(st.body.hours.from, 'config');
+  } finally { await c.stop(); }
 });

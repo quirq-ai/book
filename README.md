@@ -110,7 +110,9 @@ Settings come from `config/booking.json`, overridden by environment variables.
 | `trustProxy` | `TRUST_PROXY` | Trust forwarded IPs for rate limits; only behind a trusted proxy |
 
 The example offers 30/60-minute meetings, a 30-minute grid, 15-minute buffers,
-12-hour notice, a 21-day horizon, and a 45-minute availability timeout.
+12-hour notice, a 21-day horizon, and a 150-minute availability timeout. Its hours
+are weekdays 10:00-13:00 and 15:00-18:00 in New York. An agent can change the hours,
+or offer one-off windows, through the agent API without a redeploy.
 
 Links support `layout=month_view` or `layout=week_view`, `date=YYYY-MM-DD`,
 `duration=30`, `tz=Asia/Colombo`, and `timeFormat=12` or `24`. If an access code

@@ -42,12 +42,22 @@ illustrative; generate current intervals from the real calendar.
 `busy` is required. An empty list means there are no busy intervals: only publish
 that when accurate. If calendar access fails, let the freshness timeout pause booking.
 
-Optional `open` intervals replace weekly hours for that snapshot. Omit `open` to
-use weekly hours; `open: []` offers no windows. Each publish replaces the previous
-snapshot rather than merging with it.
+`busy` replaces the previous list on every publish. The other fields are kept
+until you change them, so a routine that only syncs the calendar can send `busy`
+alone without undoing anything set by hand:
 
-The response includes `version`, `updatedAt`, `busyCount`, `openWindows`, and
-`pendingClashes`. Review pending clashes before confirming invitations.
+- `open`: intervals that replace the weekly hours, for example while the host is
+  travelling. Leave it out to keep the last windows; windows that have ended drop
+  off by themselves. `open: []` offers no windows, `open: null` returns to the
+  weekly hours.
+- `hours` and `timezone`: change the weekly hours without a redeploy, such as
+  `"hours": "mon-fri 10:00-13:00,15:00-18:00", "timezone": "America/New_York"`.
+  `timezone` alone moves the current hours to another zone. `hours: null` returns
+  to the configured hours.
+
+The response includes `version`, `updatedAt`, `busyCount`, `openWindows`, `hours`,
+`timezone`, `hoursFrom` (`config` or `agent`), and `pendingClashes`. Review pending
+clashes before confirming invitations.
 
 ```sh
 node tools/agent.mjs publish < availability.json
@@ -86,14 +96,15 @@ is responsible for checking that replacement time against the calendar.
 
 ## Suggested monitoring cycle
 
-Run one worker periodically, for example every 10 minutes with the default
-45-minute freshness limit:
+Run one worker periodically, at least as often as the freshness limit (default
+150 minutes, so an hourly routine leaves room for one missed run):
 
 1. Fetch pending requests.
 2. Check the actual calendar and existing invitation state for each request.
 3. Create the event and meeting link, send the invitation, then confirm in Book.
    Decline with a useful message if the request cannot be fulfilled.
 4. Read the calendar through `daysAhead` plus an extra day and publish its busy times.
+   Send `busy` only, so any `open` or `hours` set by hand stay in force.
    Exclude events marked free or declined by the host.
 5. Handle `pendingClashes` and report failures in your monitoring system.
 

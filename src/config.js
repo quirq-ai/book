@@ -17,7 +17,7 @@ const DEFAULTS = {
   bufferMin: 10,
   minNoticeHours: 12,
   daysAhead: 21,
-  staleMinutes: 45,
+  staleMinutes: 150,
   invitesFrom: '',
   accessCode: '',
   agentToken: '',
