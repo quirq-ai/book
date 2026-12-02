@@ -1,0 +1,13 @@
+node_modules/
+data/
+config/booking.json
+config/agent-token
+.test-tmp/
+.deploy-*
+.env*
+config/service-account*.json
+*.log
+.DS_Store
+Thumbs.db
+availability.json
+requests.json

@@ -1,0 +1,16 @@
+{
+  "name": "@quirq-ai/book",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted booking for people and agents, with month and week calendars and a dependency-free scheduling API.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/quirq-ai/book.git" },
+  "homepage": "https://github.com/quirq-ai/book#readme",
+  "bugs": { "url": "https://github.com/quirq-ai/book/issues" },
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20.12" }
+}

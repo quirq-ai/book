@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eeeff2">
+<title>Your booking request</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main class="booking-card status-card">
+  <img class="brand-logo status-logo" src="/quirq-logo.svg" alt="Quirq" width="80" height="32">
+  <header>
+    <div class="success-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M16 3v4M8 3v4M4 11h16"/></svg></div>
+    <p class="host-name">Your booking request</p>
+    <h1 id="when">Loading your request…</h1>
+    <p class="muted" id="what"></p>
+  </header>
+  <p class="status" id="status" role="status" hidden></p>
+  <p class="muted" id="explain"></p>
+  <p class="error" id="msg" role="alert"></p>
+  <div class="status-actions">
+    <button id="cancel" type="button" class="secondary-button" hidden>Cancel this request</button>
+    <a href="/">Book another time</a>
+  </div>
+</main>
+<script src="/status.js" type="module"></script>
+</body>
+</html>

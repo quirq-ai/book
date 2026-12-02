@@ -1,0 +1,16 @@
+{
+  "title": "Book time with Suraj",
+  "hostName": "Suraj",
+  "timezone": "Asia/Kolkata",
+  "hours": "mon-fri 10:00-13:00,15:00-19:00",
+  "durations": [30, 60],
+  "stepMin": 30,
+  "bufferMin": 15,
+  "minNoticeHours": 12,
+  "daysAhead": 21,
+  "staleMinutes": 45,
+  "invitesFrom": "gates@quirq.ai",
+  "accessCode": "",
+  "agentTokenFile": "config/agent-token",
+  "maxPendingPerEmail": 2
+}

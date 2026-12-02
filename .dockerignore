@@ -1,0 +1,9 @@
+.git
+data
+test
+node_modules
+.test-tmp
+.deploy-*
+.env*
+config/agent-token
+config/service-account*.json
