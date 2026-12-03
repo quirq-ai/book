@@ -6,6 +6,8 @@
 //
 // Where to find the address: Google Calendar on the web > Settings (gear) > under "Settings for my calendars"
 // click your calendar > Integrate calendar > "Secret address in iCal format" > copy.
+// If your Workspace hides the secret address: under "Access permissions for events" tick "Make available to public"
+// with "See only free/busy (hide details)", then copy "Public address in iCal format" instead (busy blocks only, no titles).
 import fs from 'node:fs';
 import readline from 'node:readline/promises';
 import { fetchFeed, feedUrls, checkFeedUrls } from '../src/calendar-sync.js';
@@ -30,7 +32,6 @@ if (process.argv.includes('--check')) {
 }
 
 const problems = urls.length ? checkFeedUrls(urls) : ['nothing was pasted'];
-if (!problems.length && urls.some((u) => /\/public\/basic\.ics/.test(u))) problems.push('that is the public address; copy the one called "Secret address in iCal format"');
 if (problems.length) { console.error(`Not saved: ${problems.join('; ')}.`); process.exit(1); }
 
 const now = new Date();
@@ -43,6 +44,8 @@ for (const [i, url] of urls.entries()) {
   total += r.busy.length;
   const who = [...ownerEmails(cal, config.calendarEmail)].join(', ') || 'unknown';
   console.log(`Calendar ${i + 1}: read ${cal.events.length} events (owner: ${who}).`);
+  if (/\/public\/basic\.ics/.test(url)) console.log('This is the public address: it works if the calendar is shared publicly as "See only free/busy".');
+  if (!cal.events.length) console.log('No events came back. If this is the public address, check "Make available to public" is on in the same settings page.');
   console.log(`Busy in the next 7 days (${tz}): ${r.busy.length} time(s).`);
   for (const [s, e] of r.busy.slice(0, 5)) {
     const f = (t, o) => new Date(t).toLocaleString('en-US', { timeZone: tz, ...o });
