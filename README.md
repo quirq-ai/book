@@ -21,12 +21,36 @@ and private status links in one small Node.js application.
 - Booking holds, buffers, minimum notice, and configurable working hours.
 - A bearer-authenticated HTTP API and CLI for agents or ordinary scripts.
 - Private status links, confirmation updates, and cancellation of pending requests.
-- Automatic booking pauses when published availability becomes stale.
+- Optional calendar sync: Book reads your calendar's private iCal address itself every few minutes.
+- Automatic booking pauses when no source of busy times is current.
 - Atomic JSON persistence, Docker deployment, and no runtime dependencies or build step.
+
+## Calendar sync
+
+Book can read your busy times itself, with no API keys and no agent publishing:
+
+1. In Google Calendar on the web, open Settings, click your calendar under
+   "Settings for my calendars", then Integrate calendar, and copy
+   **Secret address in iCal format**.
+2. Run `node tools/calendar.mjs` and paste it. The tool reads the calendar from your
+   computer, shows the next week's busy times, and saves the address to
+   `config/calendar-url` (ignored by Git).
+3. Rebuild and deploy. `/healthz` reports `calendarSync.ok` and the last read time.
+
+Book reads the address every 5 minutes. Events marked free, cancelled, or declined
+by you are ignored; recurring events, moved or cancelled occurrences, and all-day
+events are expanded in their own time zones. If reads fail for `staleMinutes`, booking
+pauses instead of offering times from an old copy. Times held by requests always block.
+
+The secret address gives read access to your calendar's details. Keep it out of chat
+and source control; `node tools/calendar.mjs --check` re-tests the saved one, and
+Google's "Reset" button on the same page revokes it. Agents can still publish `open`
+windows and `hours` (for travel) alongside the synced calendar.
 
 ## How it works
 
-1. An agent or script reads your calendar and publishes busy intervals to Book.
+1. Book reads your calendar's busy times from its private iCal address (see
+   [Calendar sync](#calendar-sync)), and/or an agent publishes busy intervals.
 2. Book calculates available slots using those intervals and your scheduling rules.
 3. A visitor requests a slot. Book holds it and creates a pending request.
 4. Your agent checks the calendar again, creates the event and invitation, then
@@ -100,7 +124,10 @@ Settings come from `config/booking.json`, overridden by environment variables.
 | `durations` | `DURATIONS` | Allowed minutes; array or comma-separated environment value |
 | `stepMin`, `bufferMin` | `STEP_MIN`, `BUFFER_MIN` | Slot spacing and meeting buffers |
 | `minNoticeHours`, `daysAhead` | `MIN_NOTICE_HOURS`, `DAYS_AHEAD` | Notice and horizon |
-| `staleMinutes` | `STALE_MINUTES` | Pause after this long without a publish |
+| `staleMinutes` | `STALE_MINUTES` | Pause after this long without a calendar read or publish |
+| `calendarUrlFile`, `calendarUrl` | `CALENDAR_URL_FILE`, `CALENDAR_URL` | Private iCal address(es); file defaults to `config/calendar-url` |
+| `calendarSyncMinutes` | `CALENDAR_SYNC_MINUTES` | How often the calendar is read (default 5) |
+| `calendarEmail` | `CALENDAR_EMAIL` | Your address(es) on invitations, if declines aren't recognised |
 | `invitesFrom` | `INVITES_FROM` | Displayed sender; does not configure email |
 | `accessCode` | `ACCESS_CODE` | Optional booking-page code |
 | `agentTokenHash` | `AGENT_TOKEN_HASH` | SHA-256 of the agent token |

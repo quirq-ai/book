@@ -17,7 +17,9 @@ Setup places a token hash in that file. If building from a clean Git checkout
 without running setup, configure runtime environment variables or mount a settings
 file using `CONFIG_FILE`.
 
-Keep plain tokens and calendar credentials out of the build context. Runtime
+Keep plain tokens out of the build context. `config/calendar-url` (from
+`node tools/calendar.mjs`) is copied into the image so the app can read your calendar;
+push it only to a private registry, or pass `CALENDAR_URL` at runtime instead. Runtime
 alternatives are `AGENT_TOKEN_HASH`, `AGENT_TOKEN_FILE`, and `AGENT_TOKEN`.
 
 ## Liftoff / XO Launchpad
@@ -39,7 +41,9 @@ configure an allowed custom domain and use it for `BOOKING_URL`.
 
 ## Health and persistence
 
-`GET /healthz` reports `ok`, `agentApi`, and `availabilityFresh`.
+`GET /healthz` reports `ok`, `agentApi`, `availabilityFresh`, `calendarSync`
+(`configured`, `ok`, `lastSyncAt`, `lastError`) and `pendingRequests` (a count only).
+The calendar address itself is never logged or returned.
 
 - `agentApi: true` means authentication is configured, not that an agent is running.
 - `availabilityFresh: false` means booking is paused until the next valid publish.

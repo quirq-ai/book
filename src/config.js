@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseHours } from './slots.js';
 import { isValidTimeZone } from './tz.js';
+import { feedUrls, checkFeedUrls } from './calendar-sync.js';
 
 export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -24,6 +25,10 @@ const DEFAULTS = {
   agentTokenHash: '',
   agentTokenFile: '',
   maxPendingPerEmail: 2,
+  calendarUrl: '',
+  calendarUrlFile: 'config/calendar-url',
+  calendarEmail: '',
+  calendarSyncMinutes: 5,
   trustProxy: true,
   port: 3000,
   dataDir: 'data',
@@ -34,10 +39,11 @@ const ENV = {
   STEP_MIN: 'stepMin', BUFFER_MIN: 'bufferMin', MIN_NOTICE_HOURS: 'minNoticeHours', DAYS_AHEAD: 'daysAhead',
   STALE_MINUTES: 'staleMinutes', INVITES_FROM: 'invitesFrom', ACCESS_CODE: 'accessCode',
   AGENT_TOKEN: 'agentToken', AGENT_TOKEN_HASH: 'agentTokenHash', AGENT_TOKEN_FILE: 'agentTokenFile', MAX_PENDING_PER_EMAIL: 'maxPendingPerEmail',
+  CALENDAR_URL: 'calendarUrl', CALENDAR_URL_FILE: 'calendarUrlFile', CALENDAR_EMAIL: 'calendarEmail', CALENDAR_SYNC_MINUTES: 'calendarSyncMinutes',
   TRUST_PROXY: 'trustProxy', PORT: 'port', DATA_DIR: 'dataDir',
 };
 
-const NUMBERS = ['stepMin', 'bufferMin', 'minNoticeHours', 'daysAhead', 'staleMinutes', 'maxPendingPerEmail', 'port'];
+const NUMBERS = ['stepMin', 'bufferMin', 'minNoticeHours', 'daysAhead', 'staleMinutes', 'maxPendingPerEmail', 'port', 'calendarSyncMinutes'];
 
 export function loadConfig(env = process.env) {
   const file = path.resolve(APP_ROOT, env.CONFIG_FILE || 'config/booking.json');
@@ -53,7 +59,19 @@ export function loadConfig(env = process.env) {
     if (fs.existsSync(f)) c.agentToken = fs.readFileSync(f, 'utf8').trim();
   }
 
+  // The calendar's secret iCal address(es): from calendarUrl, or from a private file (one address per line).
+  let feeds = c.calendarUrl;
+  if (!feeds && c.calendarUrlFile) {
+    const f = path.resolve(APP_ROOT, c.calendarUrlFile);
+    if (fs.existsSync(f)) feeds = fs.readFileSync(f, 'utf8').split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+  }
+  c.calendarUrls = feedUrls(feeds);
+  delete c.calendarUrl;
+
   const problems = [];
+  problems.push(...checkFeedUrls(c.calendarUrls));
+  if (c.calendarUrls.length && c.calendarSyncMinutes < 1) problems.push('calendarSyncMinutes must be at least 1');
+  if (c.calendarUrls.length && c.calendarSyncMinutes * 2 > c.staleMinutes) problems.push('staleMinutes must be at least twice calendarSyncMinutes');
   if (!isValidTimeZone(c.timezone)) problems.push(`timezone "${c.timezone}" is not a time zone`);
   try { c.week = parseHours(c.hours); } catch (e) { problems.push(`hours: ${e.message}`); }
   if (!c.durations.length || c.durations.some((d) => !Number.isInteger(d) || d < 5 || d > 480)) problems.push('durations must be whole minutes between 5 and 480');

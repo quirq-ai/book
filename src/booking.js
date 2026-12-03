@@ -1,5 +1,5 @@
-// The booking logic. Claude publishes busy times (and optionally open windows) through the agent API,
-// peers request slots, and Claude confirms or declines each request after sending the invite.
+// The booking logic. Busy times come from the host's calendar feed (read every few minutes) and/or from
+// Claude through the agent API, peers request slots, and Claude confirms or declines each request after sending the invite.
 import { computeSlots, normalizeBusy, slotIsOpen, parseHours } from './slots.js';
 import { isValidTimeZone } from './tz.js';
 
@@ -44,6 +44,7 @@ export class Booking {
     this.log = log;
     this.now = now;
     this._lock = Promise.resolve();
+    this.calendar = { configured: false, busy: [], syncedAt: null, attemptAt: null, error: null, events: 0, clashes: [] };
   }
 
   /** Run fn with no other change in between, so two peers can never take the same time. */
@@ -64,11 +65,50 @@ export class Booking {
     return { timezone: h.timezone, week: h.week, stepMin: this.c.stepMin, bufferMin: this.c.bufferMin, minNoticeMin: this.c.minNoticeHours * 60, daysAhead: this.c.daysAhead };
   }
 
-  /** Availability is stale when Claude hasn't published for staleMinutes: then nothing is offered. */
-  fresh() {
-    const a = this.store.availability;
-    if (!a?.updatedAt) return false;
-    return this.now().getTime() - new Date(a.updatedAt).getTime() <= this.c.staleMinutes * 60000;
+  within(iso) { return Boolean(iso) && this.now().getTime() - new Date(iso).getTime() <= this.c.staleMinutes * 60000; }
+  /** Claude published busy times in the last staleMinutes. */
+  agentFresh() { return this.within(this.store.availability?.updatedAt); }
+  /** The calendar feed was read successfully in the last staleMinutes. */
+  calendarFresh() { return this.calendar.configured && this.within(this.calendar.syncedAt); }
+  /** Times are offered only while at least one source of busy times is current; otherwise booking pauses. */
+  fresh() { return this.agentFresh() || this.calendarFresh(); }
+
+  /** Busy intervals from every current source. A stale source is ignored, never trusted. */
+  busyNow() {
+    return [
+      ...(this.agentFresh() ? this.store.availability.busy : []),
+      ...(this.calendarFresh() ? this.calendar.busy : []),
+    ];
+  }
+
+  clashing(busy) {
+    const nb = normalizeBusy(busy.map(([s, e]) => ({ start: s, end: e })));
+    return this.store.list((r) => r.status === 'pending').filter((r) => {
+      const s = new Date(r.start).getTime(), e = new Date(r.end).getTime();
+      return nb.some(([bs, be]) => s < be && e > bs);
+    }).map((r) => r.id);
+  }
+
+  /** Called by the calendar sync with the feed's busy intervals [[startMs, endMs]]. */
+  setCalendarBusy(busy, { events = 0 } = {}) {
+    return this.locked(() => {
+      const before = new Set(this.calendar.clashes);
+      const at = this.now().toISOString();
+      const clashes = this.clashing(busy);
+      Object.assign(this.calendar, { configured: true, busy, syncedAt: at, attemptAt: at, error: null, events, clashes });
+      return { syncedAt: at, busy: busy.length, clashes, newClashes: clashes.filter((id) => !before.has(id)) };
+    });
+  }
+
+  calendarFailed(message) {
+    Object.assign(this.calendar, { configured: true, attemptAt: this.now().toISOString(), error: String(message).slice(0, 200) });
+  }
+
+  /** What /healthz may say about the calendar: no times, no names, no address. */
+  calendarHealth() {
+    const k = this.calendar;
+    if (!k.configured) return { configured: false };
+    return { configured: true, ok: this.calendarFresh() && !k.error, lastSyncAt: k.syncedAt, lastError: k.error };
   }
 
   holds() {
@@ -84,9 +124,8 @@ export class Booking {
   slots(duration) {
     const d = this.checkDuration(duration);
     if (!this.fresh()) return [];
-    const a = this.store.availability;
-    const busy = normalizeBusy([...a.busy, ...this.holds()].map(([s, e]) => ({ start: s, end: e })));
-    return computeSlots({ now: this.now(), rules: this.rules(), busy, durationMin: d, open: a.open });
+    const busy = normalizeBusy([...this.busyNow(), ...this.holds()].map(([s, e]) => ({ start: s, end: e })));
+    return computeSlots({ now: this.now(), rules: this.rules(), busy, durationMin: d, open: this.store.availability?.open || null });
   }
 
   async book(input) {
@@ -169,11 +208,7 @@ export class Booking {
       const updatedAt = this.now().toISOString();
       this.store.setAvailability({ busy, open, hours, updatedAt, version: (prev?.version || 0) + 1, source: clean(body?.source, 80) || null });
       // Requests that now clash with a busy time, so the agent can deal with them.
-      const nb = normalizeBusy(busy.map(([s, e]) => ({ start: s, end: e })));
-      const clashes = this.store.list((r) => r.status === 'pending').filter((r) => {
-        const s = new Date(r.start).getTime(), e = new Date(r.end).getTime();
-        return nb.some(([bs, be]) => s < be && e > bs);
-      }).map((r) => r.id);
+      const clashes = this.clashing(busy);
       const h = this.hoursInForce();
       return { updatedAt, version: this.store.availability.version, busyCount: busy.length, openWindows: open ? open.length : null, hours: h.hours, timezone: h.timezone, hoursFrom: h.source, pendingClashes: clashes };
     });
@@ -184,7 +219,9 @@ export class Booking {
     const count = (st) => this.store.list((r) => r.status === st).length;
     return {
       now: this.now().toISOString(),
-      availability: a ? { updatedAt: a.updatedAt, version: a.version, fresh: this.fresh(), busy: a.busy.length, open: a.open ? a.open.length : null } : null,
+      availability: a ? { updatedAt: a.updatedAt, version: a.version, fresh: this.agentFresh(), busy: a.busy.length, open: a.open ? a.open.length : null } : null,
+      calendar: this.calendar.configured ? { syncedAt: this.calendar.syncedAt, fresh: this.calendarFresh(), busy: this.calendar.busy.length, events: this.calendar.events, lastAttemptAt: this.calendar.attemptAt, lastError: this.calendar.error, pendingClashes: this.calendar.clashes } : null,
+      offering: this.fresh(),
       hours: (({ hours, timezone, source }) => ({ hours, timezone, from: source }))(this.hoursInForce()),
       staleMinutes: this.c.staleMinutes,
       requests: { pending: count('pending'), confirmed: count('confirmed') },

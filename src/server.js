@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { APP_ROOT, loadConfig } from './config.js';
 import { Store } from './store.js';
 import { Booking, BookingError } from './booking.js';
+import { CalendarSync } from './calendar-sync.js';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const SECURITY_HEADERS = {
@@ -71,7 +72,11 @@ export function createApp({ config, booking, log = console }) {
     const p = url.pathname;
 
     if (req.method === 'GET' && p === '/healthz') {
-      return send(res, 200, { ok: true, availabilityFresh: booking.fresh(), agentApi: Boolean(agentTokenHash) });
+      return send(res, 200, {
+        ok: true, availabilityFresh: booking.fresh(), agentApi: Boolean(agentTokenHash),
+        calendarSync: booking.calendarHealth(),
+        pendingRequests: booking.store.list((r) => r.status === 'pending').length,
+      });
     }
 
     if (p.startsWith('/api/')) {
@@ -176,7 +181,12 @@ export async function main() {
   dropRoot(config.dataDir);
   const store = new Store(config.dataDir);
   const booking = new Booking({ config, store, log });
-  if (!config.agentToken && !config.agentTokenHash) log.error('no agent token configured: the agent API is off, so no times will ever be offered');
+  if (!config.agentToken && !config.agentTokenHash) log.error('no agent token configured: the agent API is off, so requests cannot be confirmed');
+  if (config.calendarUrls.length) {
+    booking.calendar.configured = true;
+    new CalendarSync({ urls: config.calendarUrls, booking, config, log }).start();
+    log.info(`calendar sync on: ${config.calendarUrls.length} feed(s), every ${config.calendarSyncMinutes} min`);
+  } else log.info('calendar sync off: times are offered only while the agent publishes busy times');
   setInterval(() => booking.expire().catch((e) => log.error(`expire: ${e.message}`)), 60_000).unref();
   const server = createApp({ config, booking, log });
   server.listen(config.port, '0.0.0.0', () => log.info(`listening on :${config.port}; times are offered while availability is under ${config.staleMinutes} min old`));

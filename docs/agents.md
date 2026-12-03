@@ -96,8 +96,13 @@ is responsible for checking that replacement time against the calendar.
 
 ## Suggested monitoring cycle
 
-Run one worker periodically, at least as often as the freshness limit (default
-150 minutes, so an hourly routine leaves room for one missed run):
+With [calendar sync](../README.md#calendar-sync) on, Book keeps busy times current by
+itself: skip step 4, and watch `GET /healthz` (`calendarSync.ok`, `pendingRequests`,
+no token needed) to know when requests are waiting. Publish only to set `open`
+windows or `hours`, with `"busy": []`.
+
+Without calendar sync, run one worker periodically, at least as often as the freshness
+limit (default 150 minutes, so an hourly routine leaves room for one missed run):
 
 1. Fetch pending requests.
 2. Check the actual calendar and existing invitation state for each request.
