@@ -21,6 +21,9 @@ const DEFAULTS = {
   staleMinutes: 150,
   invitesFrom: '',
   accessCode: '',
+  requireApproval: true,
+  calendar: 'auto',
+  logo: 'public/quirq-logo.svg',
   agentToken: '',
   agentTokenHash: '',
   agentTokenFile: '',
@@ -40,8 +43,13 @@ const ENV = {
   STALE_MINUTES: 'staleMinutes', INVITES_FROM: 'invitesFrom', ACCESS_CODE: 'accessCode',
   AGENT_TOKEN: 'agentToken', AGENT_TOKEN_HASH: 'agentTokenHash', AGENT_TOKEN_FILE: 'agentTokenFile', MAX_PENDING_PER_EMAIL: 'maxPendingPerEmail',
   CALENDAR_URL: 'calendarUrl', CALENDAR_URL_FILE: 'calendarUrlFile', CALENDAR_EMAIL: 'calendarEmail', CALENDAR_SYNC_MINUTES: 'calendarSyncMinutes',
+  REQUIRE_APPROVAL: 'requireApproval', CALENDAR: 'calendar', LOGO: 'logo',
   TRUST_PROXY: 'trustProxy', PORT: 'port', DATA_DIR: 'dataDir',
 };
+
+/** auto, ical and agent need a current source of busy times; none offers the weekly hours without one. */
+export const CALENDARS = ['auto', 'ical', 'agent', 'none'];
+export const LOGO_TYPES = ['.svg', '.png', '.jpg', '.jpeg', '.webp'];
 
 const NUMBERS = ['stepMin', 'bufferMin', 'minNoticeHours', 'daysAhead', 'staleMinutes', 'maxPendingPerEmail', 'port', 'calendarSyncMinutes'];
 
@@ -70,6 +78,17 @@ export function loadConfig(env = process.env) {
 
   const problems = [];
   problems.push(...checkFeedUrls(c.calendarUrls));
+  if (/^(true|1|yes)$/i.test(String(c.requireApproval))) c.requireApproval = true;
+  else if (/^(false|0|no)$/i.test(String(c.requireApproval))) c.requireApproval = false;
+  else problems.push('requireApproval must be true or false');
+  if (!CALENDARS.includes(c.calendar)) problems.push(`calendar must be one of ${CALENDARS.join(', ')}`);
+  if (c.calendar === 'none' && c.calendarUrls.length) problems.push('calendar is "none" but a calendar address is set: remove the address or choose "ical"');
+  if (!c.logo || c.logo === 'none') c.logo = '';
+  else {
+    c.logo = path.resolve(APP_ROOT, c.logo);
+    if (!LOGO_TYPES.includes(path.extname(c.logo).toLowerCase())) problems.push(`logo must be one of ${LOGO_TYPES.join(', ')}`);
+    else if (!fs.existsSync(c.logo)) problems.push('logo file not found');
+  }
   if (c.calendarUrls.length && c.calendarSyncMinutes < 1) problems.push('calendarSyncMinutes must be at least 1');
   if (c.calendarUrls.length && c.calendarSyncMinutes * 2 > c.staleMinutes) problems.push('staleMinutes must be at least twice calendarSyncMinutes');
   if (!isValidTimeZone(c.timezone)) problems.push(`timezone "${c.timezone}" is not a time zone`);

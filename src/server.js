@@ -9,7 +9,7 @@ import { Store } from './store.js';
 import { Booking, BookingError } from './booking.js';
 import { CalendarSync } from './calendar-sync.js';
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const SECURITY_HEADERS = {
   'content-security-policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   'x-content-type-options': 'nosniff',
@@ -76,6 +76,7 @@ export function createApp({ config, booking, log = console }) {
         ok: true, availabilityFresh: booking.fresh(), agentApi: Boolean(agentTokenHash),
         calendarSync: booking.calendarHealth(),
         pendingRequests: booking.store.list((r) => r.status === 'pending').length,
+        awaitingInvite: booking.store.list((r) => booking.awaitingInvite(r)).length,
       });
     }
 
@@ -88,7 +89,7 @@ export function createApp({ config, booking, log = console }) {
       }
 
       if (req.method === 'GET' && p === '/api/config') {
-        return send(res, 200, { title: config.title, hostName: config.hostName, timezone: booking.hoursInForce().timezone, durations: config.durations, daysAhead: config.daysAhead, codeRequired: Boolean(config.accessCode), invitesFrom: config.invitesFrom || null });
+        return send(res, 200, { title: config.title, hostName: config.hostName, timezone: booking.hoursInForce().timezone, durations: config.durations, daysAhead: config.daysAhead, codeRequired: Boolean(config.accessCode), invitesFrom: config.invitesFrom || null, requireApproval: config.requireApproval, logo: config.logo ? '/logo' : null });
       }
 
       if (req.method === 'GET' && p === '/api/slots') {
@@ -150,6 +151,7 @@ export function createApp({ config, booking, log = console }) {
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', { 'content-type': 'text/plain' });
+    if (p === '/logo' && config.logo) return send(res, 200, fs.readFileSync(config.logo), { 'content-type': TYPES[path.extname(config.logo).toLowerCase()], 'cache-control': 'no-cache' });
     let file = p === '/' ? 'index.html' : /^\/r\/[a-f0-9]{12}$/.test(p) ? 'status.html' : p.slice(1);
     const full = path.join(publicDir, path.normalize(file));
     if (!full.startsWith(publicDir + path.sep) || !fs.existsSync(full) || !fs.statSync(full).isFile()) return send(res, 404, 'Not found', { 'content-type': 'text/plain' });
@@ -186,10 +188,11 @@ export async function main() {
     booking.calendar.configured = true;
     new CalendarSync({ urls: config.calendarUrls, booking, config, log }).start();
     log.info(`calendar sync on: ${config.calendarUrls.length} feed(s), every ${config.calendarSyncMinutes} min`);
-  } else log.info('calendar sync off: times are offered only while the agent publishes busy times');
+  } else if (config.calendar === 'none') log.info('no calendar: the weekly hours are always offered, minus times booked here');
+  else log.info('calendar sync off: times are offered only while the agent publishes busy times');
   setInterval(() => booking.expire().catch((e) => log.error(`expire: ${e.message}`)), 60_000).unref();
   const server = createApp({ config, booking, log });
-  server.listen(config.port, '0.0.0.0', () => log.info(`listening on :${config.port}; times are offered while availability is under ${config.staleMinutes} min old`));
+  server.listen(config.port, '0.0.0.0', () => log.info(`listening on :${config.port}${config.calendar === 'none' ? '' : `; times are offered while availability is under ${config.staleMinutes} min old`}`));
   return server;
 }
 

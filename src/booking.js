@@ -70,8 +70,9 @@ export class Booking {
   agentFresh() { return this.within(this.store.availability?.updatedAt); }
   /** The calendar feed was read successfully in the last staleMinutes. */
   calendarFresh() { return this.calendar.configured && this.within(this.calendar.syncedAt); }
-  /** Times are offered only while at least one source of busy times is current; otherwise booking pauses. */
-  fresh() { return this.agentFresh() || this.calendarFresh(); }
+  /** Times are offered only while at least one source of busy times is current; otherwise booking pauses.
+   *  A host with no calendar (calendar: none) always offers the weekly hours, minus times already booked here. */
+  fresh() { return this.c.calendar === 'none' || this.agentFresh() || this.calendarFresh(); }
 
   /** Busy intervals from every current source. A stale source is ignored, never trusted. */
   busyNow() {
@@ -143,12 +144,24 @@ export class Booking {
 
     return this.locked(() => {
       if (!this.fresh()) throw new BookingError('Booking is paused for a moment while the calendar updates. Please try again shortly.', 503);
-      const waiting = this.store.list((r) => r.email === email && r.status === 'pending').length;
-      if (waiting >= this.c.maxPendingPerEmail) throw new BookingError('You already have requests waiting. Please wait for an answer on those first.', 429);
+      // Without approval nothing is ever pending, so upcoming instant bookings count towards the same limit.
+      const waiting = this.store.list((r) => r.email === email && (r.status === 'pending' || (r.status === 'confirmed' && r.autoConfirmed && new Date(r.start) > this.now()))).length;
+      if (waiting >= this.c.maxPendingPerEmail) throw new BookingError(this.c.requireApproval ? 'You already have requests waiting. Please wait for an answer on those first.' : 'You already have upcoming meetings booked with this email address.', 429);
       if (!slotIsOpen(this.slots(durationMin), start.toISOString(), durationMin)) throw new BookingError('That time was just taken. Please pick another.', 409);
       const end = new Date(start.getTime() + durationMin * 60000);
-      return this.store.add({ name, email, topic, note, viewerTz, durationMin, start: start.toISOString(), end: end.toISOString() });
+      return this.store.add({ name, email, topic, note, viewerTz, durationMin, start: start.toISOString(), end: end.toISOString(),
+        ...(this.c.requireApproval ? {} : { status: 'confirmed', autoConfirmed: true, decidedAt: this.now().toISOString() }) });
     });
+  }
+
+  /** Guests may cancel a waiting request, or an instant booking until its calendar invite has gone out. */
+  canCancel(item) {
+    return item.status === 'pending' || this.awaitingInvite(item);
+  }
+
+  /** Confirmed without approval, and no agent has recorded an invite for it yet. */
+  awaitingInvite(item) {
+    return item.status === 'confirmed' && Boolean(item.autoConfirmed) && !item.inviteId;
   }
 
   find(id, token) {
@@ -163,7 +176,7 @@ export class Booking {
     return this.locked(() => {
       const item = this.find(id, token);
       if (!item) throw new BookingError('Request not found.', 404);
-      if (item.status !== 'pending') throw new BookingError(`This request is already ${STATUS_TEXT[item.status]}.`, 409);
+      if (!this.canCancel(item)) throw new BookingError(`This request is already ${STATUS_TEXT[item.status]}.`, 409);
       return this.store.update(item.id, { status: 'cancelled', cancelledBy: 'requester' });
     });
   }
@@ -224,7 +237,7 @@ export class Booking {
       offering: this.fresh(),
       hours: (({ hours, timezone, source }) => ({ hours, timezone, from: source }))(this.hoursInForce()),
       staleMinutes: this.c.staleMinutes,
-      requests: { pending: count('pending'), confirmed: count('confirmed') },
+      requests: { pending: count('pending'), confirmed: count('confirmed'), awaitingInvite: this.store.list((r) => this.awaitingInvite(r)).length },
     };
   }
 
@@ -255,6 +268,10 @@ export class Booking {
       const action = body?.action;
       const want = { confirm: 'confirmed', decline: 'declined', cancel: 'cancelled' }[action];
       if (!want) throw new BookingError('action must be confirm, decline or cancel');
+      if (action === 'confirm' && body.inviteId && this.awaitingInvite(r)) {
+        // An instant booking is already confirmed: this records the invite the agent has just sent for it.
+        return this.agentView(this.store.update(r.id, { inviteId: clean(body.inviteId, 200), ...(body.message !== undefined ? { message: clean(body.message, 300) } : {}) }));
+      }
       if (r.status === want) return this.agentView(r);
       const allowed = action === 'cancel' ? ['pending', 'confirmed'] : ['pending'];
       if (!allowed.includes(r.status)) throw new BookingError(`Request is ${r.status}; can't ${action} it.`, 409);
@@ -272,6 +289,6 @@ export class Booking {
   }
 
   publicView(item) {
-    return { id: item.id, status: item.status, statusText: STATUS_TEXT[item.status], start: item.start, end: item.end, durationMin: item.durationMin, name: item.name, topic: item.topic, message: item.message || null, invitesFrom: this.c.invitesFrom || null };
+    return { id: item.id, status: item.status, statusText: STATUS_TEXT[item.status], start: item.start, end: item.end, durationMin: item.durationMin, name: item.name, topic: item.topic, message: item.message || null, invitesFrom: this.c.invitesFrom || null, canCancel: this.canCancel(item), awaitingInvite: this.awaitingInvite(item) };
   }
 }

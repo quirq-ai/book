@@ -91,6 +91,13 @@ Repeating the same decision returns the current request. This does not make
 external invitation creation idempotent: use the Book request ID to deduplicate
 calendar events, especially after an API call fails following invitation creation.
 
+### Instant bookings
+
+With `requireApproval: false`, a booking is `confirmed` as soon as the guest makes it, with `autoConfirmed: true` and
+no `inviteId`. It still needs a calendar event and invitation: `node tools/agent.mjs to-invite` lists these, and
+`/healthz` counts them as `awaitingInvite`. After sending the invitation, record it with
+`node tools/agent.mjs confirm REQUEST_ID --invite-id EVENT_ID`. Guests can cancel an instant booking until then.
+
 Confirmation may include `start` and `end` for a different agreed time. The agent
 is responsible for checking that replacement time against the calendar.
 
@@ -104,7 +111,7 @@ windows or `hours`, with `"busy": []`.
 Without calendar sync, run one worker periodically, at least as often as the freshness
 limit (default 150 minutes, so an hourly routine leaves room for one missed run):
 
-1. Fetch pending requests.
+1. Fetch pending requests, and instant bookings that still need an invite (`to-invite`).
 2. Check the actual calendar and existing invitation state for each request.
 3. Create the event and meeting link, send the invitation, then confirm in Book.
    Decline with a useful message if the request cannot be fulfilled.
@@ -125,5 +132,6 @@ authorized calendar access and a network route to the public Book URL.
 4. Keep the returned `statusPath` private. Its fragment is the guest token.
 5. `GET /api/requests/<id>` with `x-request-token` set to that fragment to check status.
 
-A booking response is pending, not a guaranteed calendar invitation. Guests can
+A booking response is `pending`, or `confirmed` when the host has turned approval off. Neither means the calendar
+invitation has been sent. Guests can
 cancel a pending request with `POST /api/requests/<id>/cancel` and `{"token":"<guest-token>"}`.

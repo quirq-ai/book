@@ -5,8 +5,8 @@ on port 3000 and stores requests and availability under `/app/data`.
 
 ## Prepare
 
-1. Clone this repository and run `node tools/setup.mjs`.
-2. Edit `config/booking.json` for your host, scheduling rules, and displayed sender.
+1. Clone this repository and run setup with your answers (see the [quick start](../README.md#quick-start)).
+2. Run `node tools/setup.mjs --check` until it says `READY to deploy.`
 3. Keep `config/agent-token` in your agent's secret store. Git and Docker exclude it.
 4. Run `npm test`, then build the Docker image.
 5. Mount durable storage at `/app/data`, expose through HTTPS, and run exactly one
@@ -24,16 +24,19 @@ alternatives are `AGENT_TOKEN_HASH`, `AGENT_TOKEN_FILE`, and `AGENT_TOKEN`.
 
 ## Liftoff / XO Launchpad
 
-1. Create an app with port **3000** and persistent storage at **`/app/data`**.
+1. Create an app with port **3000** and persistent storage at **`/app/data`**. The disk can only be added
+   when the app is created; without one, every deploy erases the bookings.
 2. Add it in Liftoff with the platform's registry configuration and push credentials.
 3. Set this checkout as the source and `Dockerfile` as the Dockerfile.
 4. Deploy through Liftoff, then wait for the container to become healthy.
 5. Check `/healthz` and authenticated `/api/agent/state` before sharing the link.
 
-The existing Quirq deployment is Liftoff slot 20:
-[Book](https://liftoff-20-xo-fn3q5xl.apps.hello-xo.nl/).
-Creating this repository does not change that app's source folder or credentials.
-Use your own slot for a new deployment. The CLI accepts
+Launchpad's GitHub template builds from your repository instead, so your fork must contain the settings:
+`git add -f config/booking.json` (and `config/logo.*`, if you have one). Never add `config/agent-token` or
+`config/calendar-url`. If you use an access code, leave it out of a public fork. Set `ACCESS_CODE` and
+`CALENDAR_URL` in the app's Environment tab, marked as sensitive.
+
+Use your own slot for a new Liftoff deployment. The CLI accepts
 `node /path/to/liftoff/bin/liftoff.js deploy <slot>`.
 
 The agent must reach the public hostname. If its environment restricts domains,

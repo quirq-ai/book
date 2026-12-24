@@ -1,4 +1,5 @@
 import { dateKey, validDateKey, shiftMonth, monthCells, groupSlots, dateLabel, timeLabel, shiftDate, startOfWeek, weekDates, weekRows } from './calendar.js';
+import { showBrand } from './brand.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -25,6 +26,8 @@ function show(next) {
   $('duration-summary').hidden = next !== 'form';
   $('chosen-summary').hidden = !chosen || next !== 'form';
 }
+
+const submitLabel = () => cfg.requireApproval ? 'Request this time' : 'Book this time';
 
 function syncUrl() {
   const url = new URL(location.href);
@@ -347,14 +350,15 @@ $('form').onsubmit = async (event) => {
   const form = new FormData($('form'));
   $('submit').disabled = true;
   $('back').disabled = true;
-  $('submit').textContent = 'Sending request…';
+  $('submit').textContent = cfg.requireApproval ? 'Sending request…' : 'Booking…';
   $('form-msg').textContent = '';
   try {
     const result = await api('/api/book', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ start: chosen.start, duration, tz: viewerTz, code, name: form.get('name'), email: form.get('email'), topic: form.get('topic'), note: form.get('note'), website: form.get('website') }),
     });
-    $('done-text').textContent = 'Your time is held while ' + cfg.hostName + ' confirms your request. The calendar invite and meeting link will be sent to ' + form.get('email') + (cfg.invitesFrom ? ' from ' + cfg.invitesFrom : '') + '.';
+    $('done-title').textContent = cfg.requireApproval ? 'Request sent' : "You're booked";
+    $('done-text').textContent = (cfg.requireApproval ? 'Your time is held while ' + cfg.hostName + ' confirms your request.' : 'Your time with ' + cfg.hostName + ' is confirmed.') + ' The calendar invite and meeting link will be sent to ' + form.get('email') + (cfg.invitesFrom ? ' from ' + cfg.invitesFrom : '') + '.';
     $('done-summary').replaceChildren(
       el('strong', {}, cfg.title),
       el('span', {}, dateLabel(dateKey(chosen.start, viewerTz), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })),
@@ -370,7 +374,7 @@ $('form').onsubmit = async (event) => {
   } finally {
     $('submit').disabled = false;
     $('back').disabled = false;
-    $('submit').textContent = 'Request this time';
+    $('submit').textContent = submitLabel();
   }
 };
 
@@ -392,8 +396,19 @@ $('code-form').onsubmit = (event) => {
     document.title = cfg.title;
     $('title').textContent = cfg.title;
     $('host-name').textContent = cfg.hostName;
-    $('sub').textContent = 'Pick a time. ' + cfg.hostName + ' confirms each request and sends the invite.';
-    $('form-intro').textContent = 'Your time will be held while ' + cfg.hostName + ' confirms your request.';
+    showBrand(cfg);
+    $('submit').textContent = submitLabel();
+    if (cfg.requireApproval) {
+      $('sub').textContent = 'Pick a time. ' + cfg.hostName + ' confirms each request and sends the invite.';
+      $('form-intro').textContent = 'Your time will be held while ' + cfg.hostName + ' confirms your request.';
+    } else {
+      $('sub').textContent = "Pick a time and it's booked. " + cfg.hostName + ' sends the invite.';
+      $('form-intro').textContent = 'Your time is confirmed as soon as you book it.';
+      $('link-note').textContent = 'Meeting link in the invite';
+      $('form-note').textContent = "You'll receive a calendar invite after you book.";
+      $('status-link').textContent = 'View your booking';
+      $('done-note').textContent = 'Keep your private status link to see updates or cancel your booking.';
+    }
     duration = cfg.durations.includes(Number(params.get('duration'))) ? Number(params.get('duration')) : cfg.durations[0];
     const bounds = dateBounds();
     if (day && (day < bounds.min || day > bounds.max)) day = bounds.min;

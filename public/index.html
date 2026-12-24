@@ -12,7 +12,7 @@
 <body>
 <div id="booking-shell" class="booking-shell" data-layout="month_view" data-step="pick">
 <header class="booking-toolbar">
-  <img class="brand-logo" src="/quirq-logo.svg" alt="Quirq" width="80" height="32">
+  <div id="brand" class="brand"></div>
   <div id="view-switch" class="segmented view-switch" role="group" aria-label="Calendar view">
     <button id="view-month" type="button" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M8 2v4M16 2v4M9 10v11M15 10v11M3 15h18"/></svg>Month</button>
     <button id="view-week" type="button" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M8 2v4M16 2v4M9 10v11M15 10v11"/></svg>Week</button>
@@ -27,7 +27,7 @@
     <div class="meeting-meta">
       <div class="meta-row" id="chosen-summary" hidden><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M16 3v4M8 3v4M4 11h16"/></svg><div><span id="chosen-date"></span><span class="meta-secondary" id="chosen-time"></span></div></div>
       <div class="meta-row"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><div id="durations" class="segmented durations" role="group" aria-label="Meeting length"></div><span id="duration-summary" hidden></span></div>
-      <div class="meta-row"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg><span>Meeting link after confirmation</span></div>
+      <div class="meta-row"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg><span id="link-note">Meeting link after confirmation</span></div>
       <div class="meta-row timezone-row"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><label class="timezone-label"><span class="sr-only">Time zone</span><select id="tz" aria-label="Time zone"></select></label></div>
     </div>
   </aside>
@@ -106,7 +106,7 @@
       <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
       <p class="error" id="form-msg" role="alert"></p>
       <div class="form-actions"><button type="button" id="back" class="secondary-button">Back</button><button type="submit" id="submit" class="primary-button">Request this time</button></div>
-      <p class="form-note">You'll receive a calendar invite once your request is confirmed.</p>
+      <p class="form-note" id="form-note">You'll receive a calendar invite once your request is confirmed.</p>
     </form>
   </section>
 
@@ -116,7 +116,7 @@
     <p class="muted" id="done-text"></p>
     <div class="confirmation-summary" id="done-summary"></div>
     <a class="primary-button button-link" id="status-link" href="#">View your request</a>
-    <p class="form-note">Keep your private status link to see updates or cancel your request.</p>
+    <p class="form-note" id="done-note">Keep your private status link to see updates or cancel your request.</p>
   </section>
 </main>
 </div>

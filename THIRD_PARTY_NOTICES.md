@@ -13,3 +13,4 @@ third-party font service.
 
 The Quirq wordmark identifies this project. The MIT software license does not
 grant rights to Quirq's trademarks or imply endorsement of derivative projects.
+Use your own logo or name on your page: `node tools/setup.mjs --logo <file>` or `--logo none`.

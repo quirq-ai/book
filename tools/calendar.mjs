@@ -55,5 +55,5 @@ for (const [i, url] of urls.entries()) {
 
 if (!process.argv.includes('--check')) {
   fs.writeFileSync(file, '# Secret iCal address(es), one per line. Keep private: anyone with it can read the calendar.\n' + urls.join('\n') + '\n', { mode: 0o600 });
-  console.log('Saved to config/calendar-url. Now redeploy with Liftoff; the page reads your calendar every 5 minutes.');
+  console.log('Saved to config/calendar-url. Now redeploy; the page reads your calendar every 5 minutes.');
 } else console.log('The saved address works.');
