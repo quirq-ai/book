@@ -1,6 +1,6 @@
 {
-  "title": "Book time with Suraj",
-  "hostName": "Suraj",
+  "title": "Book a meeting",
+  "hostName": "Your name",
   "timezone": "America/New_York",
   "hours": "mon-fri 10:00-13:00,15:00-18:00",
   "durations": [30, 60],
@@ -9,7 +9,7 @@
   "minNoticeHours": 12,
   "daysAhead": 21,
   "staleMinutes": 150,
-  "invitesFrom": "gates@quirq.ai",
+  "invitesFrom": "",
   "accessCode": "",
   "agentTokenFile": "config/agent-token",
   "maxPendingPerEmail": 2

@@ -138,7 +138,9 @@ textarea { resize: vertical; min-height: 86px; }
 .booking-shell[data-step="form"], .booking-shell[data-step="code"] { width: 760px; }
 .booking-shell[data-step="done"] { width: 560px; }
 .booking-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; min-height: 38px; }
-.brand-logo { display: block; width: 80px; height: auto; }
+.brand { min-height: 32px; display: flex; align-items: center; min-width: 0; }
+.brand-logo { display: block; width: auto; height: 32px; max-width: 200px; object-fit: contain; object-position: left center; }
+.brand-name { font-size: 18px; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .status-logo { margin-bottom: 24px; }
 .view-switch { border: 1px solid var(--line); }
 .view-switch button { display: flex; align-items: center; gap: 7px; padding: 3px 10px; }
