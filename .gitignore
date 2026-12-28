@@ -2,6 +2,8 @@ node_modules/
 data/
 config/booking.json
 config/agent-token
+config/calendar-url
+config/logo.*
 .test-tmp/
 .deploy-*
 .env*

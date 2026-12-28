@@ -1,4 +1,5 @@
 import { dateKey, dateLabel, timeLabel } from './calendar.js';
+import { showBrand } from './brand.js';
 const $ = (id) => document.getElementById(id);
 const id = location.pathname.split('/').pop();
 const token = location.hash.slice(1);
@@ -28,15 +29,15 @@ async function load() {
       throw new Error('Unable to refresh your request. Please try again shortly.');
     }
     const request = await res.json();
-    pending = request.status === 'pending';
+    pending = request.status === 'pending' || request.awaitingInvite;
     $('msg').textContent = '';
     $('when').textContent = dateLabel(dateKey(request.start, tz), { weekday: 'long', month: 'long', day: 'numeric' });
     $('what').textContent = timeLabel(request.start, tz, true) + ' – ' + timeLabel(request.end, tz, true) + ' · ' + request.durationMin + ' minutes · ' + tz.replace(/_/g, ' ');
     $('status').textContent = request.statusText;
     $('status').className = 'status ' + request.status;
     $('status').hidden = false;
-    $('explain').textContent = EXPLAIN[request.status] + (request.status === 'confirmed' && request.invitesFrom ? ' It comes from ' + request.invitesFrom + '.' : '') + (request.message ? ' ' + request.message : '');
-    $('cancel').hidden = !pending;
+    $('explain').textContent = (request.awaitingInvite ? 'Your meeting is confirmed. The calendar invite with the meeting link will be sent to your email.' : EXPLAIN[request.status]) + (request.status === 'confirmed' && request.invitesFrom ? ' It comes from ' + request.invitesFrom + '.' : '') + (request.message ? ' ' + request.message : '');
+    $('cancel').hidden = !request.canCancel;
   } catch (error) {
     $('msg').textContent = error.message;
   }
@@ -53,5 +54,6 @@ $('cancel').onclick = async () => {
     $('msg').textContent = error.message;
   } finally { $('cancel').disabled = false; }
 };
+fetch('/api/config').then((res) => res.json()).then(showBrand).catch(() => {});
 load();
 setInterval(() => { if (pending && !document.hidden) load(); }, 20000);
