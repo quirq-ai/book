@@ -1,21 +1,58 @@
 {
   "schema": 1,
   "name": "meeting-booking",
+  "app_id": "eaa3f778-f89f-41af-8d74-03930cda0e42",
+  "slug": "meeting-booking-xo-opfnud2",
+  "url": "https://meeting-booking-xo-opfnud2.apps.hello-xo.nl",
+  "workflow": "launchpad-meeting-booking-xo-opfnud2.yml",
+  "repo": {
+    "full_name": "quirq-ai/book",
+    "remote": "origin",
+    "branch": "calendar-sync"
+  },
   "port": 3000,
   "health_path": "/healthz",
+  "size": "xo.medium",
   "storage": {
     "path": "/app/data",
     "size_gb": 2
   },
   "env": [
-    { "name": "TITLE", "sensitive": false },
-    { "name": "HOST_NAME", "sensitive": false },
-    { "name": "TIMEZONE", "sensitive": false },
-    { "name": "HOURS", "sensitive": false },
-    { "name": "DURATIONS", "sensitive": false },
-    { "name": "BUFFER_MIN", "sensitive": false },
-    { "name": "INVITES_FROM", "sensitive": false },
-    { "name": "AGENT_TOKEN", "sensitive": true },
-    { "name": "CALENDAR_URL", "sensitive": true }
+    {
+      "name": "TITLE",
+      "sensitive": false
+    },
+    {
+      "name": "HOST_NAME",
+      "sensitive": false
+    },
+    {
+      "name": "TIMEZONE",
+      "sensitive": false
+    },
+    {
+      "name": "HOURS",
+      "sensitive": false
+    },
+    {
+      "name": "DURATIONS",
+      "sensitive": false
+    },
+    {
+      "name": "BUFFER_MIN",
+      "sensitive": false
+    },
+    {
+      "name": "INVITES_FROM",
+      "sensitive": false
+    },
+    {
+      "name": "AGENT_TOKEN",
+      "sensitive": true
+    },
+    {
+      "name": "CALENDAR_URL",
+      "sensitive": true
+    }
   ]
 }
