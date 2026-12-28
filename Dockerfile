@@ -1,5 +1,5 @@
-# The booking page as one container for XO Launchpad. Deploy this folder with Liftoff.
-# booking.json contains settings and an agent token hash; private token files are excluded.
+# The booking page as one container for XO Launchpad (built from the repo by GitHub Actions).
+# Settings come from environment variables (see deploy.json); private token files are excluded.
 ARG BASE_IMAGE=node:22-alpine
 FROM ${BASE_IMAGE}
 WORKDIR /app/srv
